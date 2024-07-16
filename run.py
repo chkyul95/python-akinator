@@ -1,6 +1,8 @@
 import json
 import os
 import random
+import math
+from collections import defaultdict
 
 class Akinator:
     def __init__(self, filename="akinator_data.json"):
@@ -8,56 +10,76 @@ class Akinator:
         self.questions, self.answers = self.load_data() if os.path.exists(self.filename) else self.create_initial_data()
 
     def create_initial_data(self):
-        questions = {"한국인인가요?"}
+        questions = {
+            "한국인인가요?"
+        }
         answers = {
-            "문재인": {"한국인인가요?": [1, 0, 0, 0, 0]},  # Example answer data
-            "도널드 트럼프": {"한국인인가요?": [0, 1, 0, 0, 0]},  # Example answer data
+            "문재인": {"한국인인가요?": [1, 0, 0, 1, 0], "description": "대한민국의 제19대 대통령"},
+            "도널드 트럼프": {"한국인인가요?": [0, 1, 0, 0, 0], "description": "미국의 제45대 대통령"}
         }
         return questions, answers
 
     def play(self):
-        while True:
-            possible_answers = self.answers.copy()
-            asked_questions = set()
-            user_ans = []
+        possible_answers = self.answers.copy()
+        asked_questions = set()
+        user_ans = []
 
-            while len(possible_answers) > 1 and len(asked_questions) < len(self.questions):
-                question = self.pick_question(asked_questions)
-                asked_questions.add(question)
+        while len(possible_answers) > 1 and len(asked_questions) < len(self.questions):
+            question = self.pick_question(possible_answers, asked_questions)
+            asked_questions.add(question)
 
-                answer = input(question + " (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+            answer = input(question + " (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
 
-                if answer in ["1", "2", "3", "4", "5"]:
-                    user_ans.append((question, int(answer) - 1))  # Save question and user's answer
+            if answer in ["1", "2", "3", "4", "5"]:
+                user_ans.append((question, int(answer) - 1))  # Save question and user's answer
 
-                # Filter possible answers
-                possible_answers = {k: v for k, v in possible_answers.items() if self.is_possible_answer(v, user_ans)}
+            # Filter possible answers
+            possible_answers = {k: v for k, v in possible_answers.items() if self.is_possible_answer(v, user_ans)}
 
             if len(possible_answers) == 1:
                 guessed_answer = list(possible_answers.keys())[0]
-                correct = input(f"맞췄습니다! 그것은 {guessed_answer}였습니다. 맞나요? (예: 1/아니요: 2): ").strip().lower()
+                description = self.answers[guessed_answer].get("description", "설명이 없습니다")
+                correct = input(f"맞혔습니다! 그것은 {guessed_answer} ({description})였습니다. 맞나요? (예: 1/아니요: 2/설명 수정: 3): ").strip().lower()
                 if correct == "1":
-                    print("좋습니다! 맞췄습니다.")
+                    print("좋습니다! 맞혔습니다.")
+                    self.update_correct_answer(guessed_answer, user_ans)
+                elif correct == "3":
+                    self.modify_description(guessed_answer)
                 else:
                     self.handle_incorrect_guess(guessed_answer, user_ans)
-            else:
+                break
+            elif len(possible_answers) == 0:
                 self.give_up_and_learn(user_ans)
-
-            if input("다시 플레이하시겠습니까? (예: 1/아니요: 2): ").strip().lower() != "1":
                 break
 
+    def update_correct_answer(self, correct_answer, user_ans):
+        if correct_answer not in self.answers:
+            self.answers[correct_answer] = {"description": input(f"{correct_answer}에 대한 설명을 입력해 주세요: ").strip()}
+
+        for q, a in user_ans:
+            if q not in self.answers[correct_answer]:
+                self.answers[correct_answer][q] = [0, 0, 0, 0, 0]
+            self.answers[correct_answer][q][a] += 1
+
+        self.save_data()
+        print("선택 리스트가 업데이트되었습니다.")
+
     def handle_incorrect_guess(self, guess, user_ans):
-        print("틀렸습니다. 더 공부하겠습니다.")
+        print("틀렸습니다.")
         correct_answer = input("누구를 생각하고 계셨나요? ").strip()
+        description = input(f"{correct_answer}에 대한 설명을 입력해 주세요: ").strip()
         distinguishing_question = input(f"{guess}와 {correct_answer}를 구별할 수 있는 질문을 입력해 주세요: ").strip()
         correct_answer_value = input(f"{correct_answer}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
 
+        # Add the distinguishing question to the list of questions if it doesn't exist
         if distinguishing_question not in self.questions:
             self.questions.add(distinguishing_question)
 
+        # Initialize the answer dictionary for the correct answer if it doesn't exist
         if correct_answer not in self.answers:
-            self.answers[correct_answer] = {}
+            self.answers[correct_answer] = {"description": description}
 
+        # Update the answers based on the user's responses
         for q, a in user_ans:
             if q not in self.answers[correct_answer]:
                 self.answers[correct_answer][q] = [0, 0, 0, 0, 0]
@@ -67,15 +89,26 @@ class Akinator:
             self.answers[correct_answer][distinguishing_question] = [0, 0, 0, 0, 0]
         self.answers[correct_answer][distinguishing_question][int(correct_answer_value) - 1] += 1
 
+        # Update the answers for the guessed answer
+        guess_value = input(f"{guess}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+
+        if guess not in self.answers:
+            self.answers[guess] = {}
+
+        if distinguishing_question not in self.answers[guess]:
+            self.answers[guess][distinguishing_question] = [0, 0, 0, 0, 0]
+        self.answers[guess][distinguishing_question][int(guess_value) - 1] += 1
+
         self.save_data()
         print("새로운 선택이 추가되었습니다.")
 
     def give_up_and_learn(self, user_ans):
         print("포기합니다. 무엇을 생각하고 계셨나요?")
         correct_answer = input("생각하고 있던 것을 입력해 주세요: ").strip()
+        description = input(f"{correct_answer}에 대한 설명을 입력해 주세요: ").strip()
 
         if correct_answer not in self.answers:
-            self.answers[correct_answer] = {}
+            self.answers[correct_answer] = {"description": description}
 
         for q, a in user_ans:
             if q not in self.answers[correct_answer]:
@@ -85,15 +118,51 @@ class Akinator:
         self.save_data()
         print("새로운 답변이 추가되었습니다.")
 
+    def modify_description(self, person):
+        if person in self.answers:
+            new_description = input(f"{person}에 대한 새로운 설명을 입력해 주세요: ").strip()
+            self.answers[person]["description"] = new_description
+            self.save_data()
+            print(f"{person}의 설명이 수정되었습니다.")
+        else:
+            print(f"{person}에 대한 데이터가 존재하지 않습니다.")
+
     def is_possible_answer(self, person_answers, user_ans):
         for q, a in user_ans:
             if q in person_answers and person_answers[q][a] == 0:
                 return False
         return True
 
-    def pick_question(self, asked_questions):
-        unasked_questions = list(self.questions - asked_questions)
-        return random.choice(unasked_questions)
+    def pick_question(self, possible_answers, asked_questions):
+        best_question = None
+        best_entropy = -1
+
+        for question in self.questions - asked_questions:
+            # Calculate the entropy for the current question
+            entropy = self.calculate_entropy(possible_answers, question)
+            if entropy > best_entropy:
+                best_entropy = entropy
+                best_question = question
+
+        return best_question
+
+    def calculate_entropy(self, possible_answers, question):
+        answer_counts = [0] * 5
+        total_count = 0
+
+        for answers in possible_answers.values():
+            if question in answers:
+                for i in range(5):
+                    answer_counts[i] += answers[question][i]
+                total_count += sum(answers[question])
+
+        entropy = 0
+        for count in answer_counts:
+            probability = count / total_count if total_count else 0
+            if probability > 0:
+                entropy -= probability * math.log2(probability)
+
+        return entropy
 
     def save_data(self):
         with open(self.filename, "w", encoding="utf-8") as file:
@@ -111,4 +180,18 @@ class Akinator:
 
 if __name__ == "__main__":
     akinator = Akinator()
-    akinator.play()
+    while True:
+        print("1. 게임 시작")
+        print("2. 설명 수정")
+        choice = input("입력: ").strip().lower()
+        if choice == "1":
+            akinator.play()
+        elif choice == "2":
+            person = input("설명을 수정할 사람의 이름을 입력해 주세요: ").strip()
+            akinator.modify_description(person)
+        else:
+            print("잘못된 입력입니다. 다시 시도해 주세요.")
+        
+        if input("다시 플레이하시겠습니까? (예: 1/아니요: 2): ").strip().lower() != "1":
+            break
+        print("다음 게임으로 넘어갑니다.")
