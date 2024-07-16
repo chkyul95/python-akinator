@@ -14,8 +14,8 @@ class Akinator:
             "한국인인가요?"
         }
         answers = {
-            "문재인": {"한국인인가요?": [1, 0, 0, 1, 0], "description": "대한민국의 제19대 대통령"},
-            "도널드 트럼프": {"한국인인가요?": [0, 1, 0, 0, 0], "description": "미국의 제45대 대통령"}
+            1: {"name": "문재인", "한국인인가요?": [1, 0, 0, 1, 0], "description": "대한민국의 제19대 대통령"},
+            2: {"name": "도널드 트럼프", "한국인인가요?": [0, 1, 0, 0, 0], "description": "미국의 제45대 대통령"}
         }
         return questions, answers
 
@@ -37,95 +37,97 @@ class Akinator:
             possible_answers = {k: v for k, v in possible_answers.items() if self.is_possible_answer(v, user_ans)}
 
             if len(possible_answers) == 1:
-                guessed_answer = list(possible_answers.keys())[0]
-                description = self.answers[guessed_answer].get("description", "설명이 없습니다")
+                guessed_id = list(possible_answers.keys())[0]
+                guessed_answer = self.answers[guessed_id]['name']
+                description = self.answers[guessed_id].get("description", "설명이 없습니다")
                 correct = input(f"맞혔습니다! 그것은 {guessed_answer} ({description})였습니다. 맞나요? (예: 1/아니요: 2/설명 수정: 3): ").strip().lower()
                 if correct == "1":
                     print("좋습니다! 맞혔습니다.")
-                    self.update_correct_answer(guessed_answer, user_ans)
+                    self.update_correct_answer(guessed_id, user_ans)
                 elif correct == "3":
-                    self.modify_description(guessed_answer)
+                    self.modify_description(guessed_id)
                 else:
-                    self.handle_incorrect_guess(guessed_answer, user_ans)
+                    self.handle_incorrect_guess(guessed_id, user_ans)
                 break
             elif len(possible_answers) == 0:
                 self.give_up_and_learn(user_ans)
                 break
 
-    def update_correct_answer(self, correct_answer, user_ans):
-        if correct_answer not in self.answers:
-            self.answers[correct_answer] = {"description": input(f"{correct_answer}에 대한 설명을 입력해 주세요: ").strip()}
+    def update_correct_answer(self, correct_id, user_ans):
+        if correct_id not in self.answers:
+            self.answers[correct_id] = {"name": input(f"{correct_id}에 대한 이름을 입력해 주세요: ").strip(),
+                                        "description": input(f"{correct_id}에 대한 설명을 입력해 주세요: ").strip()}
 
         for q, a in user_ans:
-            if q not in self.answers[correct_answer]:
-                self.answers[correct_answer][q] = [0, 0, 0, 0, 0]
-            self.answers[correct_answer][q][a] += 1
+            if q not in self.answers[correct_id]:
+                self.answers[correct_id][q] = [0, 0, 0, 0, 0]
+            self.answers[correct_id][q][a] += 1
 
         self.save_data()
         print("선택 리스트가 업데이트되었습니다.")
 
-    def handle_incorrect_guess(self, guess, user_ans):
+    def handle_incorrect_guess(self, guessed_id, user_ans):
         print("틀렸습니다.")
-        correct_answer = input("누구를 생각하고 계셨나요? ").strip()
-        description = input(f"{correct_answer}에 대한 설명을 입력해 주세요: ").strip()
-        distinguishing_question = input(f"{guess}와 {correct_answer}를 구별할 수 있는 질문을 입력해 주세요: ").strip()
-        correct_answer_value = input(f"{correct_answer}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+        correct_id = int(input("누구를 생각하고 계셨나요? ").strip())
+        description = input(f"{correct_id}에 대한 설명을 입력해 주세요: ").strip()
+        distinguishing_question = input(f"{self.answers[guessed_id]['name']}와 {correct_id}를 구별할 수 있는 질문을 입력해 주세요: ").strip()
+        correct_answer_value = input(f"{correct_id}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
 
         # Add the distinguishing question to the list of questions if it doesn't exist
         if distinguishing_question not in self.questions:
             self.questions.add(distinguishing_question)
 
         # Initialize the answer dictionary for the correct answer if it doesn't exist
-        if correct_answer not in self.answers:
-            self.answers[correct_answer] = {"description": description}
+        if correct_id not in self.answers:
+            self.answers[correct_id] = {"name": f"Character {correct_id}", "description": description}
 
         # Update the answers based on the user's responses
         for q, a in user_ans:
-            if q not in self.answers[correct_answer]:
-                self.answers[correct_answer][q] = [0, 0, 0, 0, 0]
-            self.answers[correct_answer][q][a] += 1
+            if q not in self.answers[correct_id]:
+                self.answers[correct_id][q] = [0, 0, 0, 0, 0]
+            self.answers[correct_id][q][a] += 1
 
-        if distinguishing_question not in self.answers[correct_answer]:
-            self.answers[correct_answer][distinguishing_question] = [0, 0, 0, 0, 0]
-        self.answers[correct_answer][distinguishing_question][int(correct_answer_value) - 1] += 1
+        if distinguishing_question not in self.answers[correct_id]:
+            self.answers[correct_id][distinguishing_question] = [0, 0, 0, 0, 0]
+        self.answers[correct_id][distinguishing_question][int(correct_answer_value) - 1] += 1
 
         # Update the answers for the guessed answer
-        guess_value = input(f"{guess}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+        guess_value = input(f"{self.answers[guessed_id]['name']}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
 
-        if guess not in self.answers:
-            self.answers[guess] = {}
+        if guessed_id not in self.answers:
+            self.answers[guessed_id] = {"name": f"Character {guessed_id}"}
 
-        if distinguishing_question not in self.answers[guess]:
-            self.answers[guess][distinguishing_question] = [0, 0, 0, 0, 0]
-        self.answers[guess][distinguishing_question][int(guess_value) - 1] += 1
+        if distinguishing_question not in self.answers[guessed_id]:
+            self.answers[guessed_id][distinguishing_question] = [0, 0, 0, 0, 0]
+        self.answers[guessed_id][distinguishing_question][int(guess_value) - 1] += 1
 
         self.save_data()
         print("새로운 선택이 추가되었습니다.")
 
     def give_up_and_learn(self, user_ans):
         print("포기합니다. 무엇을 생각하고 계셨나요?")
-        correct_answer = input("생각하고 있던 것을 입력해 주세요: ").strip()
-        description = input(f"{correct_answer}에 대한 설명을 입력해 주세요: ").strip()
+        correct_id = int(input("생각하고 있던 것을 입력해 주세요: ").strip())
+        description = input(f"{correct_id}에 대한 설명을 입력해 주세요: ").strip()
 
-        if correct_answer not in self.answers:
-            self.answers[correct_answer] = {"description": description}
+        if correct_id not in self.answers:
+            self.answers[correct_id] = {"name": f"Character {correct_id}", "description": description}
 
         for q, a in user_ans:
-            if q not in self.answers[correct_answer]:
-                self.answers[correct_answer][q] = [0, 0, 0, 0, 0]
-            self.answers[correct_answer][q][a] += 1
+            if q not in self.answers[correct_id]:
+                self.answers[correct_id][q] = [0, 0, 0, 0, 0]
+            self.answers[correct_id][q][a] += 1
 
         self.save_data()
         print("새로운 답변이 추가되었습니다.")
 
-    def modify_description(self, person):
-        if person in self.answers:
-            new_description = input(f"{person}에 대한 새로운 설명을 입력해 주세요: ").strip()
-            self.answers[person]["description"] = new_description
+    def modify_description(self, person_id):
+        if person_id in self.answers:
+            new_description = input(f"{self.answers[person_id]['name']}에 대한 새로운 설명을 입력해 주세요: ").strip()
+            self.answers[person_id]["description"] = new_description
             self.save_data()
-            print(f"{person}의 설명이 수정되었습니다.")
+            print(f"{self.answers[person_id]['name']}의 설명이 수정되었습니다.")
         else:
-            print(f"{person}에 대한 데이터가 존재하지 않습니다.")
+            print(f"{person_id}에 대한 데이터가 존재하지 않습니다.")
 
     def is_possible_answer(self, person_answers, user_ans):
         for q, a in user_ans:
@@ -187,8 +189,8 @@ if __name__ == "__main__":
         if choice == "1":
             akinator.play()
         elif choice == "2":
-            person = input("설명을 수정할 사람의 이름을 입력해 주세요: ").strip()
-            akinator.modify_description(person)
+            person_id = int(input("설명을 수정할 캐릭터의 ID를 입력해 주세요: ").strip())
+            akinator.modify_description(person_id)
         else:
             print("잘못된 입력입니다. 다시 시도해 주세요.")
         
