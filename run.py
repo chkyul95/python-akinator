@@ -14,8 +14,8 @@ class Akinator:
             "한국인인가요?"
         }
         answers = {
-            1: {"name": "문재인", "한국인인가요?": [1, 0, 0, 1, 0], "description": "대한민국의 제19대 대통령"},
-            2: {"name": "도널드 트럼프", "한국인인가요?": [0, 1, 0, 0, 0], "description": "미국의 제45대 대통령"}
+            "1": {"name": "문재인", "한국인인가요?": [1, 0, 0, 1, 0], "description": "대한민국의 제19대 대통령"},
+            "2": {"name": "도널드 트럼프", "한국인인가요?": [0, 1, 0, 0, 0], "description": "미국의 제45대 대통령"}
         }
         return questions, answers
 
@@ -52,6 +52,20 @@ class Akinator:
             elif len(possible_answers) == 0:
                 self.give_up_and_learn(user_ans)
                 break
+            elif len(possible_answers) > 1 and len(asked_questions) == len(self.questions):
+                guessed_id = random.choice(list(possible_answers.keys()))
+                guessed_answer = self.answers[guessed_id]['name']
+                description = self.answers[guessed_id].get("description", "설명이 없습니다")
+                correct = input(f"맞혔습니다! 그것은 {guessed_answer} ({description})였습니다. 맞나요? (예: 1/아니요: 2/설명 수정: 3): ").strip().lower()
+
+                if correct == "1":
+                    print("좋습니다! 맞혔습니다.")
+                    self.update_correct_answer(guessed_id, user_ans)
+                elif correct == "3":
+                    self.modify_description(guessed_id)
+                else:
+                    self.handle_incorrect_guess(guessed_id, user_ans)
+                break
 
     def update_correct_answer(self, correct_id, user_ans):
         if correct_id not in self.answers:
@@ -68,54 +82,143 @@ class Akinator:
 
     def handle_incorrect_guess(self, guessed_id, user_ans):
         print("틀렸습니다.")
-        correct_id = int(input("누구를 생각하고 계셨나요? ").strip())
-        description = input(f"{correct_id}에 대한 설명을 입력해 주세요: ").strip()
-        distinguishing_question = input(f"{self.answers[guessed_id]['name']}와 {correct_id}를 구별할 수 있는 질문을 입력해 주세요: ").strip()
-        correct_answer_value = input(f"{correct_id}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+        correct_name = input("누구를 생각하고 계셨나요? ").strip()
+        matching_people = [char_id for char_id, char_data in self.answers.items() if char_data['name'] == correct_name]
 
-        # Add the distinguishing question to the list of questions if it doesn't exist
-        if distinguishing_question not in self.questions:
-            self.questions.add(distinguishing_question)
+        if len(matching_people) == 0:
+            description = input(f"{correct_name}에 대한 설명을 입력해 주세요: ").strip()
+            distinguishing_question = input(f"{self.answers[guessed_id]['name']}와 {correct_name}를 구별할 수 있는 질문을 입력해 주세요: ").strip()
+            correct_answer_value = input(f"{correct_name}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
 
-        # Initialize the answer dictionary for the correct answer if it doesn't exist
-        if correct_id not in self.answers:
-            self.answers[correct_id] = {"name": f"Character {correct_id}", "description": description}
+            if distinguishing_question not in self.questions:
+                self.questions.add(distinguishing_question)
 
-        # Update the answers based on the user's responses
-        for q, a in user_ans:
-            if q not in self.answers[correct_id]:
-                self.answers[correct_id][q] = [0, 0, 0, 0, 0]
-            self.answers[correct_id][q][a] += 1
+            correct_id = str(max(map(int, self.answers.keys()), default=0) + 1)
+            self.answers[correct_id] = {"name": correct_name, "description": description}
 
-        if distinguishing_question not in self.answers[correct_id]:
-            self.answers[correct_id][distinguishing_question] = [0, 0, 0, 0, 0]
-        self.answers[correct_id][distinguishing_question][int(correct_answer_value) - 1] += 1
+            for q, a in user_ans:
+                if q not in self.answers[correct_id]:
+                    self.answers[correct_id][q] = [0, 0, 0, 0, 0]
+                self.answers[correct_id][q][a] += 1
 
-        # Update the answers for the guessed answer
-        guess_value = input(f"{self.answers[guessed_id]['name']}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+            if distinguishing_question not in self.answers[correct_id]:
+                self.answers[correct_id][distinguishing_question] = [0, 0, 0, 0, 0]
+            self.answers[correct_id][distinguishing_question][int(correct_answer_value) - 1] += 1
 
-        if guessed_id not in self.answers:
-            self.answers[guessed_id] = {"name": f"Character {guessed_id}"}
+            guess_value = input(f"{self.answers[guessed_id]['name']}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
 
-        if distinguishing_question not in self.answers[guessed_id]:
-            self.answers[guessed_id][distinguishing_question] = [0, 0, 0, 0, 0]
-        self.answers[guessed_id][distinguishing_question][int(guess_value) - 1] += 1
+            if guessed_id not in self.answers:
+                self.answers[guessed_id] = {"name": f"Character {guessed_id}"}
 
-        self.save_data()
-        print("새로운 선택이 추가되었습니다.")
+            if distinguishing_question not in self.answers[guessed_id]:
+                self.answers[guessed_id][distinguishing_question] = [0, 0, 0, 0, 0]
+            self.answers[guessed_id][distinguishing_question][int(guess_value) - 1] += 1
+
+            self.save_data()
+            print("새로운 선택이 추가되었습니다.")
+
+        elif len(matching_people) == 1:
+            correct_id = matching_people[0]
+            description = self.answers[correct_id].get("description", "설명이 없습니다")
+            distinguishing_question = input(f"{self.answers[guessed_id]['name']}와 {self.answers[correct_id]['name']}를 구별할 수 있는 질문을 입력해 주세요: ").strip()
+            correct_answer_value = input(f"{self.answers[correct_id]['name']}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+
+            if distinguishing_question not in self.questions:
+                self.questions.add(distinguishing_question)
+
+            for q, a in user_ans:
+                if q not in self.answers[correct_id]:
+                    self.answers[correct_id][q] = [0, 0, 0, 0, 0]
+                self.answers[correct_id][q][a] += 1
+
+            if distinguishing_question not in self.answers[correct_id]:
+                self.answers[correct_id][distinguishing_question] = [0, 0, 0, 0, 0]
+            self.answers[correct_id][distinguishing_question][int(correct_answer_value) - 1] += 1
+
+            guess_value = input(f"{self.answers[guessed_id]['name']}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+
+            if guessed_id not in self.answers:
+                self.answers[guessed_id] = {"name": f"Character {guessed_id}"}
+
+            if distinguishing_question not in self.answers[guessed_id]:
+                self.answers[guessed_id][distinguishing_question] = [0, 0, 0, 0, 0]
+            self.answers[guessed_id][distinguishing_question][int(guess_value) - 1] += 1
+
+            self.save_data()
+            print("새로운 선택이 추가되었습니다.")
+
+        else:  # len(matching_people) > 1
+            print(f"여러 명의 '{correct_name}'이(가) 있습니다. 다음은 그들의 설명입니다:")
+            for char_id in matching_people:
+                description = self.answers[char_id].get("description", "설명이 없습니다")
+                print(f"{char_id}: {self.answers[char_id]['name']} - {description}")
+
+            correct_id = input(f"어느 '{correct_name}'에 대해 말씀하시는 건가요? ").strip()
+            description = input(f"{correct_name}에 대한 설명을 입력해 주세요: ").strip()
+            distinguishing_question = input(f"{self.answers[guessed_id]['name']}와 {self.answers[correct_id]['name']}를 구별할 수 있는 질문을 입력해 주세요: ").strip()
+            correct_answer_value = input(f"{self.answers[correct_id]['name']}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+
+            if distinguishing_question not in self.questions:
+                self.questions.add(distinguishing_question)
+
+            for q, a in user_ans:
+                if q not in self.answers[correct_id]:
+                    self.answers[correct_id][q] = [0, 0, 0, 0, 0]
+                self.answers[correct_id][q][a] += 1
+
+            if distinguishing_question not in self.answers[correct_id]:
+                self.answers[correct_id][distinguishing_question] = [0, 0, 0, 0, 0]
+            self.answers[correct_id][distinguishing_question][int(correct_answer_value) - 1] += 1
+
+            guess_value = input(f"{self.answers[guessed_id]['name']}에 대한 '{distinguishing_question}'의 답변을 입력해 주세요 (예: 1/아니요: 2/모름: 3/그럴 겁니다: 4/아닐 겁니다: 5): ").strip().lower()
+
+            if guessed_id not in self.answers:
+                self.answers[guessed_id] = {"name": f"Character {guessed_id}"}
+
+            if distinguishing_question not in self.answers[guessed_id]:
+                self.answers[guessed_id][distinguishing_question] = [0, 0, 0, 0, 0]
+            self.answers[guessed_id][distinguishing_question][int(guess_value) - 1] += 1
+
+            self.save_data()
+            print("새로운 선택이 추가되었습니다.")
 
     def give_up_and_learn(self, user_ans):
         print("포기합니다. 무엇을 생각하고 계셨나요?")
-        correct_id = int(input("생각하고 있던 것을 입력해 주세요: ").strip())
-        description = input(f"{correct_id}에 대한 설명을 입력해 주세요: ").strip()
+        correct_name = input("생각하고 있던 것을 입력해 주세요: ").strip()
+        matching_people = [char_id for char_id, char_data in self.answers.items() if char_data['name'] == correct_name]
 
-        if correct_id not in self.answers:
-            self.answers[correct_id] = {"name": f"Character {correct_id}", "description": description}
+        if len(matching_people) == 0:
+            description = input(f"{correct_name}에 대한 설명을 입력해 주세요: ").strip()
+            correct_id = str(max(map(int, self.answers.keys()), default=0) + 1)
+            self.answers[correct_id] = {"name": correct_name, "description": description}
 
-        for q, a in user_ans:
-            if q not in self.answers[correct_id]:
-                self.answers[correct_id][q] = [0, 0, 0, 0, 0]
-            self.answers[correct_id][q][a] += 1
+            for q, a in user_ans:
+                if q not in self.answers[correct_id]:
+                    self.answers[correct_id][q] = [0, 0, 0, 0, 0]
+                self.answers[correct_id][q][a] += 1
+
+        elif len(matching_people) == 1:
+            correct_id = matching_people[0]
+            description = self.answers[correct_id].get("description", "설명이 없습니다")
+
+            for q, a in user_ans:
+                if q not in self.answers[correct_id]:
+                    self.answers[correct_id][q] = [0, 0, 0, 0, 0]
+                self.answers[correct_id][q][a] += 1
+
+        else:  # len(matching_people) > 1
+            print(f"여러 명의 '{correct_name}'이(가) 있습니다. 다음은 그들의 설명입니다:")
+            for char_id in matching_people:
+                description = self.answers[char_id].get("description", "설명이 없습니다")
+                print(f"{char_id}: {self.answers[char_id]['name']} - {description}")
+
+            correct_id = input(f"어느 '{correct_name}'에 대해 말씀하시는 건가요? ").strip()
+            description = input(f"{correct_name}에 대한 설명을 입력해 주세요: ").strip()
+
+            for q, a in user_ans:
+                if q not in self.answers[correct_id]:
+                    self.answers[correct_id][q] = [0, 0, 0, 0, 0]
+                self.answers[correct_id][q][a] += 1
 
         self.save_data()
         print("새로운 답변이 추가되었습니다.")
@@ -186,6 +289,7 @@ if __name__ == "__main__":
         print("1. 게임 시작")
         print("2. 설명 수정")
         choice = input("입력: ").strip().lower()
+        print()
         if choice == "1":
             akinator.play()
         elif choice == "2":
@@ -196,4 +300,4 @@ if __name__ == "__main__":
         
         if input("다시 플레이하시겠습니까? (예: 1/아니요: 2): ").strip().lower() != "1":
             break
-        print("다음 게임으로 넘어갑니다.")
+        print()
